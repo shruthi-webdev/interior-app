@@ -111,6 +111,11 @@ function setupEventListeners() {
         createWorkerForm.addEventListener('submit', handleCreateWorker);
     }
 
+    const addBrandForm = document.getElementById('addBrandForm');
+    if (addBrandForm) {
+        addBrandForm.addEventListener('submit', handleAddBrand);
+    }
+
     window.addEventListener('click', function(event) {
         if (event.target.classList.contains('modal')) {
             closeModal(event.target.id);
@@ -124,7 +129,8 @@ async function loadDashboardData() {
     try {
         Promise.all([
             loadWorkers(),
-            loadProjects()
+            loadProjects(),
+            loadBrands()
         ]).then(() => {
             updateDashboardStats();
             loadRecentProjects();
@@ -178,6 +184,29 @@ async function loadWorkers() {
     } catch (error) {
         console.error('Error loading workers:', error);
         workers = [];
+    }
+}
+
+async function loadBrands() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands`, {
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
+        
+        if (response.ok) {
+            const brands = await response.json();
+            renderBrandsGrid(brands);
+        } else if (response.status === 401) {
+            handleUnauthorized();
+        } else {
+            throw new Error('Failed to load brands');
+        }
+    } catch (error) {
+        console.error('Error loading brands:', error);
+        // Render empty brands grid on error
+        renderBrandsGrid([]);
     }
 }
 
@@ -298,6 +327,33 @@ function renderWorkersGrid() {
                     <div style="display: flex; justify-content: space-between; margin-top: 0.5rem;">
                         <span style="color: var(--text-secondary);">Completed:</span>
                         <span style="color: var(--success-color); font-weight: 600;">${completedProjects}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderBrandsGrid(brands) {
+    const container = document.getElementById('brandsGrid');
+    
+    if (brands.length === 0) {
+        container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 2rem; grid-column: 1/-1;">No brands found</p>';
+        return;
+    }
+    
+    container.innerHTML = brands.map(brand => {
+        return `
+            <div class="brand-card">
+                <div class="brand-header">
+                    <div class="brand-info">
+                        <h3>${brand.name}</h3>
+                        ${brand.description ? `<p class="brand-description">${brand.description}</p>` : ''}
+                    </div>
+                    <div class="brand-actions">
+                        <button class="btn-small btn-delete" onclick="deleteBrand('${brand.id}', '${brand.name}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -505,6 +561,45 @@ async function handleCreateWorker(e) {
     }
 }
 
+async function handleAddBrand(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const brandData = {
+        name: formData.get('brandName'),
+        description: formData.get('brandDescription') || '',
+    };
+    
+    showLoading(true);
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(brandData),
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            showToast('Brand added successfully', 'success');
+            closeModal('addBrandModal');
+            e.target.reset();
+            await loadBrands();
+        } else {
+            showToast(data.error || 'Failed to add brand', 'error');
+        }
+    } catch (error) {
+        console.error('Error adding brand:', error);
+        showToast('Network error. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
 async function deleteWorker(workerId, workerName) {
     if (!confirm(`Are you sure you want to delete worker "${workerName}"? This action cannot be undone.`)) {
         return;
@@ -531,6 +626,36 @@ async function deleteWorker(workerId, workerName) {
         }
     } catch (error) {
         console.error('Error deleting worker:', error);
+        showToast('Network error. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+async function deleteBrand(brandId, brandName) {
+    if (!confirm(`Are you sure you want to delete brand "${brandName}"? This action cannot be undone.`)) {
+        return;
+    }
+    
+    showLoading(true);
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands/${brandId}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
+        
+        if (response.ok) {
+            showToast('Brand deleted successfully', 'success');
+            await loadBrands();
+        } else {
+            const data = await response.json();
+            showToast(data.error || 'Failed to delete brand', 'error');
+        }
+    } catch (error) {
+        console.error('Error deleting brand:', error);
         showToast('Network error. Please try again.', 'error');
     } finally {
         showLoading(false);
@@ -690,6 +815,10 @@ function closeModal(modalId) {
 
 function showCreateWorker() {
     showModal('createWorkerModal');
+}
+
+function showAddBrand() {
+    showModal('addBrandModal');
 }
 
 function showChangePassword() {

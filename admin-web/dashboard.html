@@ -42,6 +42,10 @@
         <i class="fas fa-users"></i>
         <span>Workers</span>
       </a>
+      <a href="#" class="nav-item" data-target="cloth-section">
+        <i class="fas fa-rug"></i>
+        <span>Cloth Collection</span>
+      </a>
     </div>
 
     <!-- Bottom nav links -->
@@ -166,6 +170,19 @@
                 <!-- Workers will be loaded here -->
             </div>
         </section>
+        <section id="cloth-section" class="content-section">
+                <div class="section-header">
+                    <h2>Cloth Collection</h2>
+                    <button class="btn-primary" onclick="showAddBrand()">
+                        <i class="fas fa-plus"></i>Add Brand                  
+                    </button>
+                    
+                </div>
+                
+                <div class="brands-grid" id="brandsGrid">
+                    <!-- Brands will be loaded here -->
+                </div>
+        </section>
     </main>
 
     <!-- Modals -->
@@ -240,6 +257,32 @@
             </form>
         </div>
     </div>
+
+    <!-- Add Brand Modal -->
+    <div id="addBrandModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add New Brand</h3>
+                <span class="close" onclick="closeModal('addBrandModal')">&times;</span>
+            </div>
+            <form id="addBrandForm">
+                <div class="form-group">
+                    <label for="brandName">Brand Name</label>
+                    <input type="text" id="brandName" name="brandName" required placeholder="Enter brand name">
+                </div>
+                <div class="form-group">
+                    <label for="brandDescription">Description (Optional)</label>
+                    <textarea id="brandDescription" name="brandDescription" rows="3" placeholder="Enter brand description"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeModal('addBrandModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Save Brand</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+ 
 
     <!-- Project View Modal -->
     <div id="projectViewModal" class="modal project-modal">
