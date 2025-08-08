@@ -8,25 +8,21 @@ export default function DynamicFields({ schema, formData, updateField }) {
     <>
       {schema.fields.map(field => {
         // Conditional display logic
-        if (typeof field.showIf === 'function' && !field.showIf(formData)) return null;        if (field.type === 'text' || field.type === 'number') {
-          return (
-            <View key={field.name} style={styles.fieldContainer}>
-              <Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+        if (typeof field.showIf === 'function' && !field.showIf(formData)) return null;
+        return (
+          <View key={field.name} style={styles.fieldContainer}>
+            <Text style={styles.label}>{field.label}{field.required ? ' *' : ''}</Text>
+            {field.type === 'text' || field.type === 'number' ? (
               <TextInput
                 style={styles.input}
-                value={formData[field.name]?.toString() || ''}
+                value={formData[field.name] !== undefined && formData[field.name] !== null ? String(formData[field.name]) : ''}
                 onChangeText={text => updateField(field.name, text)}
                 placeholder={field.label}
                 placeholderTextColor={COLORS.inputPlaceholder}
                 keyboardType={field.type === 'number' ? 'numeric' : 'default'}
               />
-            </View>
-          );
-        }
-        if (field.type === 'picker') {
-          return (
-            <View key={field.name} style={styles.fieldContainer}>
-              <Text style={styles.label}>{field.label}</Text>
+            ) : null}
+            {field.type === 'picker' ? (
               <View style={styles.pickerContainer}>
                 <Picker
                   selectedValue={formData[field.name] || field.options[0]}
@@ -38,13 +34,10 @@ export default function DynamicFields({ schema, formData, updateField }) {
                   ))}
                 </Picker>
               </View>
-            </View>
-          );
-        }
-        if (field.type === 'checkbox') {
-          return (
-            <View key={field.name} style={styles.fieldContainer}>
-              <View style={{flexDirection: 'row', alignItems: 'center'}}>                <Switch
+            ) : null}
+            {field.type === 'checkbox' ? (
+              <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                <Switch
                   value={!!formData[field.name]}
                   onValueChange={val => updateField(field.name, val)}
                   trackColor={{ false: COLORS.gray300, true: COLORS.primaryLight }}
@@ -53,10 +46,9 @@ export default function DynamicFields({ schema, formData, updateField }) {
                 />
                 <Text style={[styles.label, {marginLeft: 8}]}>{field.label}</Text>
               </View>
-            </View>
-          );
-        }
-        return null;
+            ) : null}
+          </View>
+        );
       })}
     </>
   );
@@ -64,37 +56,49 @@ export default function DynamicFields({ schema, formData, updateField }) {
 
 const styles = StyleSheet.create({
   fieldContainer: {
-    marginBottom: 16,
+    marginBottom: 20,
   },
   label: {
     fontSize: 14,
-    fontWeight: '500',
-    color: COLORS.textSecondary,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
     marginBottom: 8,
-  },  input: {
-    borderWidth: 1,
+  },
+  input: {
+    borderWidth: 1.5,
     borderColor: COLORS.inputBorder,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     fontSize: 16,
     color: COLORS.inputText,
     backgroundColor: COLORS.inputBackground,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   inputFocused: {
     borderColor: COLORS.inputBorderFocus,
     borderWidth: 2,
   },
   pickerContainer: {
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: COLORS.inputBorder,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: COLORS.inputBackground,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   picker: {
     height: 50,
     color: COLORS.inputText,
     backgroundColor: COLORS.inputBackground,
+    paddingHorizontal: 12,
   },
 });

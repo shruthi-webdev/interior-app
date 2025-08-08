@@ -1,13 +1,10 @@
-// Global variables
 let authToken = localStorage.getItem('adminToken');
 let currentProject = null;
 let workers = [];
 let projects = [];
 
-// API Configuration
-const API_BASE_URL = 'https://interior-app.onrender.com/api';
+const API_BASE_URL = 'https://interior-app-production.up.railway.app/api';
 
-// Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
     if (window.location.pathname.includes('dashboard.html')) {
         if (!authToken) {
@@ -16,7 +13,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         initDashboard();
     } else {
-        // If user is on login page but has a valid token, redirect to dashboard
         if (authToken) {
             window.location.href = 'dashboard.html';
             return;
@@ -25,7 +21,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-// Login functionality
 function initLogin() {
     const loginForm = document.getElementById('loginForm');
     if (loginForm) {
@@ -45,6 +40,18 @@ function initLogin() {
   }
 }
 
+function showLoader(show) {
+    const loader = document.getElementById('loader');
+    if (loader) {
+        if (show) {
+            loader.classList.add('show');
+            document.body.style.overflow = 'hidden';
+        } else {
+            loader.classList.remove('show');
+            document.body.style.overflow = 'auto';
+        }
+    }
+}
 
 async function handleLogin(e) {
     e.preventDefault();
@@ -52,7 +59,7 @@ async function handleLogin(e) {
     const username = document.getElementById('username').value;
     const password = document.getElementById('password').value;
     
-    showLoading(true);
+    showLoader(true);
     
     try {
         const response = await fetch(`${API_BASE_URL}/admin/login`, {
@@ -67,46 +74,48 @@ async function handleLogin(e) {
         
         if (response.ok) {
             localStorage.setItem('adminToken', data.token);
-            localStorage.setItem('adminUsername', username);
+            localStorage.setItem('adminUsername', username);            
             showToast('Login successful!', 'success');
+            
             setTimeout(() => {
                 window.location.href = 'dashboard.html';
             }, 1000);
         } else {
-            showToast(data.error || 'Login failed', 'error');
-        }
-    } catch (error) {
+            showToast(data.error || 'Login failed', 'error');            
+            alert('Invalid Username or Password');
+            window.location.reload();
+        }    } catch (error) {
         console.error('Login error:', error);
         showToast('Network error. Please try again.', 'error');
     } finally {
-        showLoading(false);
+        showLoader(false);
     }
 }
 
-// Dashboard functionality
 function initDashboard() {
     setupEventListeners();
     loadDashboardData();
-    
-    // Set admin username in header
+
     const adminUsername = localStorage.getItem('adminUsername') || 'Admin';
     document.getElementById('adminUsername').textContent = adminUsername;
 }
 
 function setupEventListeners() {
-    // Change password form
     const changePasswordForm = document.getElementById('changePasswordForm');
     if (changePasswordForm) {
         changePasswordForm.addEventListener('submit', handleChangePassword);
     }
-    
-    // Create worker form
+
     const createWorkerForm = document.getElementById('createWorkerForm');
     if (createWorkerForm) {
         createWorkerForm.addEventListener('submit', handleCreateWorker);
     }
-    
-    // Close modals when clicking outside
+
+    const addBrandForm = document.getElementById('addBrandForm');
+    if (addBrandForm) {
+        addBrandForm.addEventListener('submit', handleAddBrand);
+    }
+
     window.addEventListener('click', function(event) {
         if (event.target.classList.contains('modal')) {
             closeModal(event.target.id);
@@ -118,13 +127,14 @@ async function loadDashboardData() {
     showLoading(true);
     
     try {
-        await Promise.all([
+        Promise.all([
+            loadWorkers(),
             loadProjects(),
-            loadWorkers()
-        ]);
-        
-        updateDashboardStats();
-        loadRecentProjects();
+            loadBrands()
+        ]).then(() => {
+            updateDashboardStats();
+            loadRecentProjects();
+        });
     } catch (error) {
         console.error('Error loading dashboard data:', error);
         showToast('Error loading dashboard data', 'error');
@@ -177,6 +187,29 @@ async function loadWorkers() {
     }
 }
 
+async function loadBrands() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands`, {
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
+        
+        if (response.ok) {
+            const brands = await response.json();
+            renderBrandsGrid(brands);
+        } else if (response.status === 401) {
+            handleUnauthorized();
+        } else {
+            throw new Error('Failed to load brands');
+        }
+    } catch (error) {
+        console.error('Error loading brands:', error);
+        // Render empty brands grid on error
+        renderBrandsGrid([]);
+    }
+}
+
 function updateDashboardStats() {
     const totalProjects = projects.length;
     const completedProjects = projects.filter(p => p.isCompleted).length;
@@ -202,7 +235,7 @@ function loadRecentProjects() {
     }
     
     container.innerHTML = recentProjects.map(project => {
-        const worker = workers.find(w => w.id === project.workerId);
+        const worker = workers.find(w => w.id == project.workerId);
         const workerName = worker ? worker.name : 'Unknown Worker';
         
         return `
@@ -219,31 +252,30 @@ function loadRecentProjects() {
     }).join('');
 }
 
-function renderProjectsTable() {
+function renderProjectsTable() { 
     const tbody = document.getElementById('projectsTableBody');
     
     if (projects.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">No projects found</td></tr>';
         return;
     }
-    
-    tbody.innerHTML = projects.map(project => {
+      tbody.innerHTML = projects.map(project => {
         const worker = workers.find(w => w.id === project.workerId);
         const workerName = worker ? worker.name : 'Unknown Worker';
         
         return `
             <tr>
-                <td>${project.clientName}</td>
-                <td>${project.phone}</td>
-                <td>${project.address}</td>
-                <td>${workerName}</td>
-                <td>${formatDate(project.createdAt)}</td>
-                <td>
+                <td data-label="Client Name">${project.clientName}</td>
+                <td data-label="Phone">${project.phone}</td>
+                <td data-label="Address">${project.address}</td>
+                <td data-label="Worker">${workerName}</td>
+                <td data-label="Created Date">${formatDate(project.createdAt)}</td>
+                <td data-label="Status">
                     <span class="status-badge ${project.isCompleted ? 'status-completed' : 'status-pending'}">
                         ${project.isCompleted ? 'Completed' : 'Pending'}
                     </span>
                 </td>
-                <td>
+                <td data-label="Actions">
                     <div class="action-buttons">
                         <button class="btn-small btn-view" onclick="viewProject('${project.id}')">
                             <i class="fas fa-eye"></i> View
@@ -302,75 +334,92 @@ function renderWorkersGrid() {
     }).join('');
 }
 
-// Project functionality
-async function viewProject(projectId) {
-    const project = projects.find(p => p.id === projectId);
-    if (!project) {
-        showToast('Project not found', 'error');
+function renderBrandsGrid(brands) {
+    const container = document.getElementById('brandsGrid');
+    
+    if (brands.length === 0) {
+        container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 2rem; grid-column: 1/-1;">No brands found</p>';
         return;
     }
     
-    currentProject = project;
-    
-    // Populate modal
-    document.getElementById('modalClientName').textContent = project.clientName;
-    document.getElementById('modalClientPhone').textContent = project.phone;
-    document.getElementById('modalClientAddress').textContent = project.address;
-    
-    const statusBadge = document.getElementById('modalProjectStatus');
-    statusBadge.textContent = project.isCompleted ? 'Completed' : 'Pending';
-    statusBadge.className = `status-badge ${project.isCompleted ? 'status-completed' : 'status-pending'}`;
-    
-    // Update toggle button
-    const toggleBtn = document.getElementById('toggleStatusBtn');
-    toggleBtn.innerHTML = `<i class="fas fa-toggle-${project.isCompleted ? 'on' : 'off'}"></i> ${project.isCompleted ? 'Mark Pending' : 'Mark Complete'}`;
-    
-    // Load HTML content with global.css applied
-    const htmlContainer = document.getElementById('projectHtmlContainer');
-    if (project.html) {
-        // Create iframe for isolated HTML rendering
-        const iframe = document.createElement('iframe');
-        iframe.style.width = '100%';
-        iframe.style.minHeight = '400px';
-        iframe.style.border = 'none';
-        iframe.style.borderRadius = '0.5rem';
-        
-        htmlContainer.innerHTML = '';
-        htmlContainer.appendChild(iframe);
-        
-        // Write HTML content to iframe with global.css
-        const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-        const htmlWithStyles = `
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta charset="UTF-8">
-                <link rel="stylesheet" href="./global.css">
-                <style>
-                    body { margin: 0; padding: 20px; font-family: Arial, sans-serif; }
-                </style>
-            </head>
-            <body>
-                ${project.html}
-            </body>
-            </html>
+    container.innerHTML = brands.map(brand => {
+        return `
+            <div class="brand-card">
+                <div class="brand-header">
+                    <div class="brand-info">
+                        <h3>${brand.name}</h3>
+                        ${brand.description ? `<p class="brand-description">${brand.description}</p>` : ''}
+                    </div>
+                    <div class="brand-actions">
+                        <button class="btn-small btn-delete" onclick="deleteBrand('${brand.id}', '${brand.name}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
         `;
+    }).join('');
+}
+
+// Project functionality
+async function viewProject(projectId) {
+    try {
+        showLoading(true);
         
-        iframeDoc.open();
-        iframeDoc.write(htmlWithStyles);
-        iframeDoc.close();
+        // Fetch the specific project to get reconstructed HTML
+        const response = await fetch(`${API_BASE_URL}/admin/projects/${projectId}`, {
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
         
-        // Adjust iframe height after content loads
-        iframe.onload = function() {
-            const body = iframeDoc.body;
-            const height = Math.max(body.scrollHeight, body.offsetHeight, 400);
-            iframe.style.height = height + 'px';
-        };
-    } else {
-        htmlContainer.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 2rem;">No HTML content available</p>';
+        if (!response.ok) {
+            if (response.status === 401) {
+                handleUnauthorized();
+                return;
+            }
+            throw new Error('Failed to load project details');
+        }
+        
+        const project = await response.json();
+        currentProject = project;
+        
+        // Debug log
+        console.log('Fetched project:', project);
+        console.log('HTML content preview:', project.html ? project.html.substring(0, 200) : 'No HTML');
+        
+        // Populate modal
+        document.getElementById('modalClientName').textContent = project.clientName;
+        document.getElementById('modalClientPhone').textContent = project.phone;
+        document.getElementById('modalClientAddress').textContent = project.address;
+        
+        const statusBadge = document.getElementById('modalProjectStatus');
+        statusBadge.textContent = project.isCompleted ? 'Completed' : 'Pending';
+        statusBadge.className = `status-badge ${project.isCompleted ? 'status-completed' : 'status-pending'}`;
+        
+        // Update toggle button
+        const toggleBtn = document.getElementById('toggleStatusBtn');
+        toggleBtn.innerHTML = `<i class="fas fa-toggle-${project.isCompleted ? 'on' : 'off'}"></i> ${project.isCompleted ? 'Mark Pending' : 'Mark Complete'}`;
+          // Load HTML content with global.css applied
+        const htmlContainer = document.getElementById('projectHtmlContainer');
+        PDFUtils.displayProjectHTML(project, htmlContainer);
+        
+        // Check if project contains curtains and show/hide stitching button
+        const stitchingBtn = document.getElementById('stitchingQuotationBtn');
+        if (checkIfProjectHasCurtains(project)) {
+            stitchingBtn.style.display = 'inline-block';
+        } else {
+            stitchingBtn.style.display = 'none';
+        }
+        
+        showModal('projectViewModal');
+        
+    } catch (error) {
+        console.error('Error loading project:', error);
+        showToast('Failed to load project details', 'error');
+    } finally {
+        showLoading(false);
     }
-    
-    showModal('projectViewModal');
 }
 
 async function toggleProjectStatus(projectId, newStatus) {
@@ -512,6 +561,45 @@ async function handleCreateWorker(e) {
     }
 }
 
+async function handleAddBrand(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const brandData = {
+        name: formData.get('brandName'),
+        description: formData.get('brandDescription') || '',
+    };
+    
+    showLoading(true);
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(brandData),
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            showToast('Brand added successfully', 'success');
+            closeModal('addBrandModal');
+            e.target.reset();
+            await loadBrands();
+        } else {
+            showToast(data.error || 'Failed to add brand', 'error');
+        }
+    } catch (error) {
+        console.error('Error adding brand:', error);
+        showToast('Network error. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
 async function deleteWorker(workerId, workerName) {
     if (!confirm(`Are you sure you want to delete worker "${workerName}"? This action cannot be undone.`)) {
         return;
@@ -538,6 +626,36 @@ async function deleteWorker(workerId, workerName) {
         }
     } catch (error) {
         console.error('Error deleting worker:', error);
+        showToast('Network error. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+async function deleteBrand(brandId, brandName) {
+    if (!confirm(`Are you sure you want to delete brand "${brandName}"? This action cannot be undone.`)) {
+        return;
+    }
+    
+    showLoading(true);
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/admin/brands/${brandId}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
+        
+        if (response.ok) {
+            showToast('Brand deleted successfully', 'success');
+            await loadBrands();
+        } else {
+            const data = await response.json();
+            showToast(data.error || 'Failed to delete brand', 'error');
+        }
+    } catch (error) {
+        console.error('Error deleting brand:', error);
         showToast('Network error. Please try again.', 'error');
     } finally {
         showLoading(false);
@@ -583,12 +701,17 @@ async function handleChangePassword(e) {
             showToast('Password changed successfully', 'success');
             closeModal('changePasswordModal');
             e.target.reset();
+            window.location.href = 'dashboard.html'; 
         } else {
             showToast(data.error || 'Failed to change password', 'error');
+             closeModal('changePasswordModal');
+            
         }
     } catch (error) {
         console.error('Error changing password:', error);
         showToast('Network error. Please try again.', 'error');
+         closeModal('changePasswordModal');
+         
     } finally {
         showLoading(false);
     }
@@ -629,7 +752,7 @@ function filterProjects() {
     // Filter by status
     if (statusFilter !== 'all') {
         const isCompleted = statusFilter === 'completed';
-        filteredProjects = filteredProjects.filter(project => project.isCompleted === isCompleted);
+        filteredProjects = filteredProjects.filter(project => project.isCompleted == isCompleted);
     }
     
     // Render filtered projects
@@ -639,24 +762,23 @@ function filterProjects() {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">No projects found</td></tr>';
         return;
     }
-    
-    tbody.innerHTML = filteredProjects.map(project => {
+      tbody.innerHTML = filteredProjects.map(project => {
         const worker = workers.find(w => w.id === project.workerId);
         const workerName = worker ? worker.name : 'Unknown Worker';
         
         return `
             <tr>
-                <td>${project.clientName}</td>
-                <td>${project.phone}</td>
-                <td>${project.address}</td>
-                <td>${workerName}</td>
-                <td>${formatDate(project.createdAt)}</td>
-                <td>
+                <td data-label="Client Name">${project.clientName}</td>
+                <td data-label="Phone">${project.phone}</td>
+                <td data-label="Address">${project.address}</td>
+                <td data-label="Worker">${workerName}</td>
+                <td data-label="Created Date">${formatDate(project.createdAt)}</td>
+                <td data-label="Status">
                     <span class="status-badge ${project.isCompleted ? 'status-completed' : 'status-pending'}">
                         ${project.isCompleted ? 'Completed' : 'Pending'}
                     </span>
                 </td>
-                <td>
+                <td data-label="Actions">
                     <div class="action-buttons">
                         <button class="btn-small btn-view" onclick="viewProject('${project.id}')">
                             <i class="fas fa-eye"></i> View
@@ -695,8 +817,11 @@ function showCreateWorker() {
     showModal('createWorkerModal');
 }
 
+function showAddBrand() {
+    showModal('addBrandModal');
+}
+
 function showChangePassword() {
-    closeDropdown();
     showModal('changePasswordModal');
 }
 
@@ -706,17 +831,8 @@ function toggleDropdown() {
     dropdown.classList.toggle('show');
 }
 
-function closeDropdown() {
-    const dropdown = document.getElementById('userDropdown');
-    dropdown.classList.remove('show');
-}
 
-// Close dropdown when clicking outside
-document.addEventListener('click', function(event) {
-    if (!event.target.matches('.dropdown-btn') && !event.target.closest('.dropdown')) {
-        closeDropdown();
-    }
-});
+
 
 // Password toggle functionality
 function togglePassword(inputId) {
@@ -809,6 +925,10 @@ function logout() {
         localStorage.removeItem('adminUsername');
         window.location.href = 'index.html';
     }
+    else {
+        // Reload the page if cancel is clicked
+        window.location.href= 'dashboard.html' ;
+    }
 }
 
 function handleUnauthorized() {
@@ -818,4 +938,289 @@ function handleUnauthorized() {
         localStorage.removeItem('adminUsername');
         window.location.href = 'index.html';
     }, 2000);
+}
+
+// Download functionality for quotation content
+async function downloadQuotation(format) {
+    if (!currentProject || !currentProject.html) {
+        showToast('No quotation content available for download', 'error');
+        return;
+    }
+
+    const clientName = currentProject.clientName.replace(/[^a-zA-Z0-9]/g, '_');
+    const timestamp = new Date().toISOString().slice(0, 10);
+    const filename = `Quotation_${clientName}_${timestamp}`;
+
+    if (format === 'html') {
+        PDFUtils.downloadAsHTML(currentProject, filename);
+    } else if (format === 'pdf') {
+        await PDFUtils.downloadAsPDF(currentProject, filename);
+    }
+}
+
+function createStandaloneHTML() {
+    return PDFUtils.createStandaloneHTML(currentProject);
+}
+
+// Check if project contains curtain measurements
+function checkIfProjectHasCurtains(project) {
+    try {
+        if (!project.rawData) return false;
+        
+        const rawData = JSON.parse(project.rawData);
+        const measurements = rawData.measurements || [];
+        
+        return measurements.some(measurement => 
+            measurement.interiorType === 'curtains'
+        );
+    } catch (error) {
+        console.error('Error checking for curtains:', error);
+        return false;
+    }
+}
+
+// Generate stitching unit quotation
+async function generateStitchingQuotation() {
+    if (!currentProject) {
+        showToast('No project selected', 'error');
+        return;
+    }
+    
+    try {
+        showLoading(true);
+        
+        const response = await fetch(`${API_BASE_URL}/admin/projects/${currentProject.id}/stitching-quotation`, {
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+            },
+        });
+        
+        if (!response.ok) {
+            if (response.status === 401) {
+                handleUnauthorized();
+                return;
+            }
+            
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Failed to generate stitching quotation');
+        }
+        
+        const data = await response.json();
+        
+        // Display the stitching quotation in a modal
+        displayStitchingQuotation(data.html, `Stitching Unit Quotation - ${data.clientName}`);
+        
+        showToast('Stitching quotation generated successfully!', 'success');
+        
+    } catch (error) {
+        console.error('Error generating stitching quotation:', error);
+        showToast(error.message || 'Failed to generate stitching quotation', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Display stitching quotation in a modal with print functionality
+function displayStitchingQuotation(stitchingHTML, title = 'Stitching Unit Quotation') {
+    console.log('displayStitchingQuotation called with:', { 
+        htmlLength: stitchingHTML?.length, 
+        title,
+        htmlPreview: stitchingHTML?.substring(0, 200) 
+    });
+
+    // Remove any existing modal
+    const existingModal = document.getElementById('stitching-modal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+
+    // Create modal container
+    const modal = document.createElement('div');
+    modal.id = 'stitching-modal';
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.8);
+        z-index: 10000;
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+    `;
+
+    // Create modal content
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = `
+        background: white;
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        max-height: 90vh;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    `;
+
+    // Create header with title, print button and close button
+    const header = document.createElement('div');
+    header.style.cssText = `
+        padding: 15px 20px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #f8f9fa;
+        border-radius: 8px 8px 0 0;
+    `;
+
+    const titleElement = document.createElement('h3');
+    titleElement.textContent = title;
+    titleElement.style.cssText = 'margin: 0; color: #333; font-size: 18px;';
+
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = 'display: flex; gap: 10px; align-items: center;';
+
+    const printButton = document.createElement('button');
+    printButton.innerHTML = '<i class="fas fa-print"></i> Print';
+    printButton.style.cssText = `
+        background: #2563eb;
+        color: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    `;
+    printButton.onclick = () => printStitchingQuotation(stitchingHTML, title);
+
+    const closeButton = document.createElement('button');
+    closeButton.innerHTML = '×';
+    closeButton.style.cssText = `
+        background: none;
+        border: none;
+        font-size: 24px;
+        cursor: pointer;
+        color: #666;
+        padding: 0;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    `;
+    closeButton.onclick = () => modal.remove();
+
+    buttonContainer.appendChild(printButton);
+    buttonContainer.appendChild(closeButton);
+    header.appendChild(titleElement);
+    header.appendChild(buttonContainer);
+
+    // Create iframe container
+    const iframeContainer = document.createElement('div');
+    iframeContainer.style.cssText = `
+        flex: 1;
+        padding: 20px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    `;
+
+    // Create iframe
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = `
+        width: 100%;
+        height: 100%;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: white;
+    `;
+
+    // Set iframe content
+    iframe.onload = () => {
+        console.log('Stitching quotation iframe loaded successfully');
+    };
+
+    // Write content to iframe
+    iframe.onload = () => {
+        try {
+            const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+            iframeDoc.open();
+            iframeDoc.write(stitchingHTML);
+            iframeDoc.close();
+            console.log('Stitching quotation HTML content written to iframe successfully');
+        } catch (error) {
+            console.error('Error writing to iframe:', error);
+            // Fallback: use srcdoc
+            iframe.srcdoc = stitchingHTML;
+        }
+    };
+
+    // Also set srcdoc as fallback
+    iframe.srcdoc = stitchingHTML;
+
+    // Assemble modal
+    iframeContainer.appendChild(iframe);
+    modalContent.appendChild(header);
+    modalContent.appendChild(iframeContainer);
+    modal.appendChild(modalContent);
+
+    // Add to document
+    document.body.appendChild(modal);
+
+    // Close modal on escape key
+    const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+            modal.remove();
+            document.removeEventListener('keydown', handleKeyDown);
+        }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    // Close modal on backdrop click
+    modal.onclick = (e) => {
+        if (e.target === modal) {
+            modal.remove();
+        }
+    };
+
+    console.log('Stitching quotation modal displayed successfully');
+}
+
+// Print stitching quotation
+function printStitchingQuotation(stitchingHTML, title) {
+    try {
+        // Create a printable version of the content
+        const printWindow = window.open('', '_blank', 'width=800,height=600');
+        
+        // Write the HTML content
+        printWindow.document.open();
+        printWindow.document.write(stitchingHTML);
+        printWindow.document.close();
+        
+        // Wait for content to load then print
+        printWindow.addEventListener('load', () => {
+            setTimeout(() => {
+                printWindow.focus();
+                printWindow.print();
+                
+                // Show success message
+                showToast('Print dialog opened for stitching quotation', 'success');
+                
+                // Close the print window after some time
+                setTimeout(() => {
+                    if (printWindow && !printWindow.closed) {
+                        printWindow.close();
+                    }
+                }, 5000);
+            }, 1000);
+        });
+        
+    } catch (error) {
+        console.error('Error printing stitching quotation:', error);
+        showToast('Failed to print stitching quotation', 'error');
+    }
 }
